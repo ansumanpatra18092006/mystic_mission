@@ -1,54 +1,14 @@
-
-# Environment variables and secrets
 .env
 .env.*
 !.env.example
 !.env.*.example
-
-# React + Vite
 node_modules/
 dist/
-dist-ssr/
-.vite/
-*.local
-
-# Python + FastAPI
 __pycache__/
-*.py[cod]
 .venv/
-venv/
-env/
+*.py[cod]
 .pytest_cache/
-.mypy_cache/
-.ruff_cache/
-*.egg-info/
-
-# Deployment
 .vercel/
-.render/
-
-# Database and credentials
-*.db
-*.sqlite
-*.sqlite3
-*.pem
-*.key
-
-# Logs
 *.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-
-# IDE and editor
-.vscode/
-.idea/
-
-# Operating system
-.DS_Store
-Thumbs.db
-
-# Testing
-coverage/
-.coverage
-htmlcov/
+*.key
+*.pem

@@ -15,7 +15,3 @@ services:
         sync: false
       - key: ADMIN_KEY
         generateValue: true
-      - key: JUDGE0_URL
-        sync: false
-      - key: JUDGE0_TOKEN
-        sync: false

@@ -7,8 +7,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from psycopg_pool import ConnectionPool
 from psycopg.rows import dict_row
-from questions import question, ISLANDS
-from judge import evaluate, JudgeUnavailable
+from questions import question, ISLANDS, VESSELS, ROUTES, UPGRADES, TOTAL, correct, island
+from datetime import timedelta
 
 def digest(s): return hashlib.sha256(s.encode()).hexdigest()
 @asynccontextmanager
@@ -40,9 +40,12 @@ def captain(c,token,lock=False):
     return p
 def view(p,e):
     data={k:p[k] for k in ('captain','ship','vessel','language','status','progress','finished_at','reason')}
+    data.update({k:p[k] for k in ('health','fuel','gold','speed','attack','boss_hp','route','available_at')})
     data.update(starts_at=e['starts_at'],ends_at=e['ends_at'],server_now=e['server_now'],islands=ISLANDS)
-    if p['status']=='sailing' and p['progress']<10:
-        q=question(p['progress'],p['variant']);q.pop('tests');data['question']=q
+    if p['status']=='sailing' and p['progress']<TOTAL:
+        if not p['route'] and 10<=p['progress']<20: data['choose_route']=True
+        else:
+            q=question(p['progress'],p['variant'],p['language'],p['route'] or 'safe');q.pop('answer');data['question']=q
     return data
 class Invite(BaseModel): captain:str=Field(min_length=1,max_length=60)
 class Join(BaseModel):
@@ -51,13 +54,13 @@ class Join(BaseModel):
     vessel:Literal['Sloop','Brigantine','Galleon']
     language:Literal['python','c','java']
 class Start(BaseModel): minutes:int=Field(default=180,ge=1,le=360)
-class Submission(BaseModel): question:int=Field(ge=0,le=9); source:str=Field(min_length=1,max_length=20000)
+class Submission(BaseModel): question:int=Field(ge=0,le=29); answer:str|list[str]
 class Violation(BaseModel): reason:Literal['tab_hidden','window_blur','page_exit','declared_defeat']
 class Kick(BaseModel): id:uuid.UUID; reason:str=Field(min_length=1,max_length=160)
 @app.get('/health')
 def health():
     with pool().connection() as c: c.execute('select 1')
-    return {'ok':True,'judge_configured':bool(os.getenv('JUDGE0_URL'))}
+    return {'ok':True,'mode':'strategy'}
 @app.post('/admin/invite',dependencies=[Depends(admin)])
 def invite(body:Invite):
     name=body.captain.strip()
@@ -66,7 +69,7 @@ def invite(body:Invite):
     with pool().connection() as c:
         e=c.execute('select * from event_state where id=1 for update').fetchone()
         if e['starts_at']: raise HTTPException(409,'Registration closed')
-        c.execute('insert into captains(captain,invite_hash,variant) values(%s,%s,%s)',(name,digest(code),secrets.randbelow(3)))
+        c.execute('insert into captains(captain,invite_hash,variant) values(%s,%s,%s)',(name,digest(code),secrets.randbelow(2147483647)))
     return {'captain':name,'invite':code}
 @app.post('/join')
 def join(body:Join):
@@ -77,10 +80,11 @@ def join(body:Join):
         if e['starts_at']: raise HTTPException(409,'Registration closed')
         p=c.execute("update captains set token_hash=%s,ship=%s,vessel=%s,language=%s,status='ready' where invite_hash=%s and status='invited' returning *",(digest(token),body.ship.strip(),body.vessel,body.language,digest(body.invite.strip()))).fetchone()
         if not p: raise HTTPException(409,'Invalid or already-used invitation')
+        v=VESSELS[body.vessel]
+        p=c.execute('update captains set health=%s,fuel=%s,speed=%s,attack=%s where id=%s returning *',(v['health'],v['fuel'],v['speed'],v['attack'],p['id'])).fetchone()
         return {'token':token,'state':view(p,e)}
 @app.post('/admin/start',dependencies=[Depends(admin)])
 def start(body:Start):
-    if not os.getenv('JUDGE0_URL'): raise HTTPException(503,'Configure the code judge first')
     with pool().connection() as c:
         e=c.execute("update event_state set starts_at=now(),ends_at=now()+%s*interval '1 minute' where id=1 and starts_at is null returning *",(body.minutes,)).fetchone()
         if not e: raise HTTPException(409,'Event already started')
@@ -94,7 +98,7 @@ def me(token=Depends(bearer)):
 def leaderboard():
     with pool().connection() as c:
         e=sync(c)
-        rows=c.execute("select captain,ship,vessel,progress,status,finished_at from captains where status!='invited' order by case status when 'finished' then 0 when 'sailing' then 1 when 'ready' then 1 when 'expired' then 2 else 3 end,progress desc,finished_at asc nulls last,advanced_at asc nulls last,id").fetchall()
+        rows=c.execute("select captain,ship,vessel,progress,status,finished_at,health,fuel,boss_hp from captains where status!='invited' order by case status when 'finished' then 0 when 'sailing' then 1 when 'ready' then 1 when 'expired' then 2 else 3 end,progress desc,finished_at asc nulls last,advanced_at asc nulls last,id").fetchall()
     return {'rows':rows,'starts_at':e['starts_at'],'ends_at':e['ends_at'],'server_now':e['server_now']}
 @app.get('/admin/roster',dependencies=[Depends(admin)])
 def roster():
@@ -117,23 +121,52 @@ def violation(body:Violation,token=Depends(bearer)):
             p=c.execute('update captains set status=%s,reason=%s where id=%s returning *',(status,body.reason,p['id'])).fetchone()
             c.execute('insert into violations(captain_id,reason) values(%s,%s)',(p['id'],body.reason))
         return view(p,e)
+class Route(BaseModel): route:Literal['safe','risky']
+class Upgrade(BaseModel): item:Literal['repair','fuel','sails','cannon']
+def active(c,token):
+    e=sync(c);p=captain(c,token,True)
+    if p['status']!='sailing': raise HTTPException(409,'Voyage not active')
+    e['server_now']=c.execute('select clock_timestamp() as t').fetchone()['t']
+    if e['server_now']>=e['ends_at']: raise HTTPException(409,'Event time ended')
+    return p,e
+@app.post('/route')
+def route(body:Route,token=Depends(bearer)):
+    with pool().connection() as c:
+        p,e=active(c,token)
+        if not 10<=p['progress']<20 or p['route']: raise HTTPException(409,'Route already chosen or unavailable')
+        r=ROUTES[body.route]
+        if p['fuel']<r['fuel']: raise HTTPException(409,'Refuel first')
+        p=c.execute("update captains set route=%s,fuel=fuel-%s,available_at=greatest(now(),coalesce(available_at,now()))+%s*interval '1 second' where id=%s returning *",(body.route,r['fuel'],max(2,r['seconds']-p['speed']*2),p['id'])).fetchone()
+        return view(p,e)
+@app.post('/upgrade')
+def upgrade(body:Upgrade,token=Depends(bearer)):
+    with pool().connection() as c:
+        p,e=active(c,token);cost,amount=UPGRADES[body.item]
+        field={'repair':'health','fuel':'fuel','sails':'speed','cannon':'attack'}[body.item]
+        cap={'health':120,'fuel':120,'speed':6,'attack':6}[field]
+        if p['gold']<cost or p[field]>=cap: raise HTTPException(409,'Insufficient gold or upgrade already at maximum')
+        p=c.execute(f'update captains set gold=gold-%s,{field}=least(%s,{field}+%s) where id=%s returning *',(cost,cap,amount,p['id'])).fetchone()
+        return view(p,e)
 @app.post('/submit')
 def submit(body:Submission,token=Depends(bearer)):
-    sid=uuid.uuid4()
+    import json
     with pool().connection() as c:
-        e=sync(c);p=captain(c,token,True)
-        if p['status']!='sailing' or p['progress']!=body.question: raise HTTPException(409,'Challenge is no longer active')
-        if p['pending_at'] and (e['server_now']-p['pending_at']).total_seconds()<100: raise HTTPException(409,'Submission already being judged')
-        c.execute('update captains set pending_id=%s,pending_at=now() where id=%s',(sid,p['id']))
-        c.execute("insert into submissions(id,captain_id,question,source,verdict) values(%s,%s,%s,%s,'Judging')",(sid,p['id'],body.question,body.source))
-    q=question(body.question,p['variant'])
-    try: verdict,passed,total=evaluate(body.source,p['language'],q['tests'])
-    except JudgeUnavailable: verdict,passed,total='Judge unavailable',0,len(q['tests'])
-    with pool().connection() as c:
-        e=sync(c);p=captain(c,token,True)
-        c.execute('update submissions set verdict=%s where id=%s',(verdict,sid))
-        if p['pending_id']==sid:
-            c.execute('update captains set pending_id=null,pending_at=null where id=%s',(p['id'],))
-            if verdict=='Accepted' and p['status']=='sailing' and p['progress']==body.question:
-                p=c.execute("update captains set progress=progress+1,advanced_at=clock_timestamp(),status=case when progress=9 then 'finished' else status end,finished_at=case when progress=9 then clock_timestamp() else finished_at end where id=%s returning *",(p['id'],)).fetchone()
-        return {'verdict':verdict,'passed':passed,'total':total,'state':view(p,e)}
+        p,e=active(c,token)
+        if p['progress']!=body.question: raise HTTPException(409,'Challenge is no longer active')
+        if p['available_at'] and p['available_at']>e['server_now']: raise HTTPException(409,'Ship is still sailing or recovering')
+        if 10<=p['progress']<20 and not p['route']: raise HTTPException(409,'Select your route first')
+        if len(json.dumps(body.answer))>2000: raise HTTPException(400,'Answer too long')
+        q=question(p['progress'],p['variant'],p['language'],p['route'] or 'safe')
+        ok=correct(q,body.answer); verdict='Accepted' if ok else 'Incorrect'
+        c.execute('insert into submissions(id,captain_id,question,source,verdict) values(%s,%s,%s,%s,%s)',(uuid.uuid4(),p['id'],body.question,json.dumps(body.answer),verdict))
+        if not ok:
+            damage=12 if p['route']=='risky' else 6
+            p=c.execute("update captains set health=greatest(1,health-%s),available_at=now()+%s*interval '1 second' where id=%s returning *",(damage,30 if p['health']<=damage else 15,p['id'])).fetchone()
+        else:
+            reward=ROUTES[p['route']]['gold'] if p['route'] else 12
+            # Damage distribution guarantees the boss is defeated on gate 30, never earlier.
+            boss= max(0,100-(p['progress']-19)*10) if p['progress']>=20 else 100
+            delay=0 if p['progress']==29 else max(1,8-p['attack']) if p['progress']>=20 else max(1,8-p['speed'])
+            if p['health']<=20: delay+=8
+            p=c.execute("update captains set progress=progress+1,gold=gold+%s,boss_hp=%s,route=null,available_at=now()+%s*interval '1 second',advanced_at=clock_timestamp(),status=case when progress=29 then 'finished' else status end,finished_at=case when progress=29 then clock_timestamp() else finished_at end where id=%s returning *",(reward,boss,delay,p['id'])).fetchone()
+        return {'verdict':verdict,'state':view(p,e)}
