@@ -53,7 +53,7 @@ class Join(BaseModel):
     ship:str=Field(min_length=1,max_length=60)
     vessel:Literal['Sloop','Brigantine','Galleon']
     language:Literal['python','c','java']
-class Start(BaseModel): minutes:int=Field(default=180,ge=1,le=360)
+class Start(BaseModel): minutes:int=Field(default=75,ge=1,le=360)
 class Submission(BaseModel): question:int=Field(ge=0,le=29); answer:str|list[str]
 class Violation(BaseModel): reason:Literal['tab_hidden','window_blur','page_exit','declared_defeat']
 class Kick(BaseModel): id:uuid.UUID; reason:str=Field(min_length=1,max_length=160)

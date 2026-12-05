@@ -2,9 +2,14 @@
 
 React/Vite on Vercel, FastAPI on Render, Supabase PostgreSQL. No Judge0, RapidAPI, third-party compiler or remote fonts. No arbitrary code execution. Players solve server-validated programming puzzles (numeric answers, choices and ordered instructions). The API never includes the answer key in player responses.
 
+## 90-minute event plan
+- 10 minutes briefing and registration; 75 minutes continuous competition; 5 minutes results.
+- 6 easy, 15 medium and 9 hard gates (design targets, not pilot-calibrated). No separate round deadlines.
+- For an existing strategy deployment, replace backend/main.py, backend/questions.py and frontend/src/main.jsx, then push before starting the event. No database migration is needed. Do not change questions during a live event.
+
 ## Game
 - One-use organizer invitations; select Sloop (speed), Brigantine (balanced), or Galleon (hull and cannon). Select Python, C or Java.
-- Shared 180-minute continuous race, 30 gates. Round 1: Whispering Cove (10 shipbuilding puzzles); round 2: Echo Ruins (3), Ember Isle (3), Phantom Reef (4); round 3: Skull Crown (10 boss puzzles). All islands are mandatory, no separate timed round cutoffs.
+- Shared 75-minute continuous race (organizer can override), 30 gates. Round 1: Whispering Cove (10 shipbuilding puzzles); round 2: Echo Ruins (3), Ember Isle (3), Phantom Reef (4); round 3: Skull Crown (10 boss puzzles). All islands are mandatory, no separate timed round cutoffs.
 - Correct answers earn gold; spend it on repair (25 gold/+25 hull), fuel (20/+25 fuel), sails and cannon (40/+1 stat). Caps: hull/fuel 120, speed/attack 6. Speed reduces sailing delay; cannon reduces boss-stage delays. Boss loses 10 HP per correct final puzzle, finishing at zero after ten answers. Hull damage from wrong answers is 6 normally or 12 on risky routes; recovery delay 15 seconds, or 30 seconds at critical damage. Hull cannot drop below 1; low hull slows progress. No permanent elimination from damage alone.
 - Round 2: choose safe (6 fuel, 24 seconds base, 12 gold) or risky (10 fuel, 10 seconds base, 20 gold, double wrong-answer damage) at each gate. Some numeric variants are harder on risky routes; not every puzzle varies in difficulty. Refuel using earned gold. Route choice is permanent for that gate. Server validates all answers and timing; first valid finisher wins. Incomplete players ranked by progress and latest advance time. One tab/window/page-exit violation disqualifies; declare defeat to quit. Browser monitoring is best effort and can falsely trigger; supervise the room.
 - 30 distinct puzzle patterns with seeded numerical variants and shuffled choices, not 300 independently authored questions. Some fixed conceptual puzzles overlap, difficulty equivalence and uniqueness are not guaranteed. The UI is a five-island progress chart and ship stats, not a physics simulation or multiplayer animated sailing engine.

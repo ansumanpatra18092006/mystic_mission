@@ -5,6 +5,8 @@ VESSELS={'Sloop':{'health':85,'fuel':95,'speed':3,'attack':2},'Brigantine':{'hea
 ROUTES={'safe':{'fuel':6,'seconds':24,'gold':12},'risky':{'fuel':10,'seconds':10,'gold':20}}
 UPGRADES={'repair':(25,25),'fuel':(20,25),'sails':(40,1),'cannon':(40,1)}
 TOTAL=30
+# Six introductory, fifteen intermediate, nine advanced gates.
+def difficulty(i): return "easy" if i<6 else "medium" if i<21 else "hard"
 
 def island(i): return 0 if i<10 else 1 if i<13 else 2 if i<16 else 3 if i<20 else 4
 
@@ -27,35 +29,57 @@ def question(i,seed,lang,route='safe'):
     elif i==3: title='Sail counter';code=assign('x',a)+'\n'+loop('i',0,n,line('x += 2'))+'\n'+out('x');ans=a+2*n
     elif i==4: title='Signal parity';code=assign('x',a)+'\n'+loop('i',0,n,line('x += i % 2'))+'\n'+out('x');ans=a+n//2
     elif i==5: title='Anchor division'; code=out(f'{a*b+n} // {b}' if py else f'{a*b+n} / {b}');ans=(a*b+n)//b
-    elif i==6: title='Repair sequence';code=assign('x',a)+'\n'+loop('i',0,3,line('x *= 2'))+'\n'+out('x');ans=a*8
-    elif i==7: title='Correct the lookout';kind='choice';prompt=f'A loop must visit exactly indices 0 through {n-1}. Select the correct loop header.'; options=[f'for i in range({n})',f'for i in range(1, {n})',f'for i in range({n+1})',f'for i in range(1, {n+1})'] if py else [f'for (int i=0; i<{n}; i++)',f'for (int i=1; i<{n}; i++)',f'for (int i=0; i<={n}; i++)',f'for (int i=1; i<={n}; i++)'];ans=options[0]
-    elif i==8: title='Deck grid'; code=assign('x',0)+'\n'+loop('i',0,a,loop('j',0,b,line('x += 1')))+'\n'+out('x');ans=a*b
-    elif i==9: title='Launch manifest';kind='order';prompt='Arrange these instructions to compute the sum of all values in an array, then display it.'; options=['Initialize sum to 0','Visit each array element, adding it to sum','Display sum after the loop'];ans=list(options)
-    elif i==10: title='Storm compass';code=assign('x',0)+'\n'+loop('i',1,n+1,line('x += i'))+'\n'+out('x');ans=n*(n+1)//2
-    elif i==11: title='Broken loop';kind='choice';prompt=f'A binary search over a sorted array has low=0, high={n}. Which expression computes the lower midpoint without adding low and high directly? (integer arithmetic)';options=['low + (high - low) // 2' if py else 'low + (high - low) / 2','high - low','low + high','(high - low) * 2'];ans=options[0]
-    elif i==12: title='Wave checksum';code=assign('x',0)+'\n'+loop('i',0,n,line('x += i * i'))+'\n'+out('x');ans=sum(j*j for j in range(n))
-    elif i==13: title='Volcano path';kind='choice';prompt='Which data structure removes the most recently inserted item first?';options=['Stack','Queue','Min-heap','FIFO buffer'];ans=options[0]
-    elif i==14: title='Lava steps';code=assign('x',a)+'\n'+loop('i',0,n,line('x += i % 3'))+'\n'+out('x');ans=a+sum(j%3 for j in range(n))
-    elif i==15: title='Shortest crossing';prompt=f'Undirected weighted graph: A–B={a}, B–C={b}, A–C={a+b+2}. What is the shortest distance from A to C?';ans=a+b
-    elif i==16: title='Reef search';prompt=f'Binary search on a sorted array of {2**n-1} elements: maximum key comparisons, one per iteration?';ans=n
-    elif i==17: title='Phantom stack';prompt=f'An empty stack receives PUSH({a}), PUSH({b}), POP, PUSH({n}), POP. What value remains on top?';ans=a
-    elif i==18: title='Navigation procedure';kind='order';prompt='Order the steps of breadth-first search from a start vertex.';options=['Mark the start visited and enqueue it','Dequeue the next vertex','Enqueue each unvisited neighbor and mark it visited; repeat dequeue while queue is nonempty'];ans=list(options)
-    elif i==19: title='Tidal complexity';kind='choice';prompt='An outer loop runs n times. Its inner loop doubles j starting at 1 until j >= n. Tight asymptotic running time?';options=['Θ(n log n)','Θ(n)','Θ(log n)','Θ(n²)'];ans=options[0]
-    elif i==20: title='Kraken tentacle I';code=assign('x',1)+'\n'+loop('i',1,n+1,line('x *= i'))+'\n'+out('x');import math;ans=math.factorial(n)
-    elif i==21: title='Kraken tentacle II';prompt=f'How many unordered pairs of distinct items can be chosen from {n+3} items?';ans=(n+3)*(n+2)//2
-    elif i==22: title='Kraken tentacle III';prompt=f'Maximum sum of a nonempty contiguous subarray of [{-a}, {b}, {-1}, {n}, {-b}]?';ans=b-1+n
-    elif i==23: title='Kraken tentacle IV';prompt=f'Compute gcd({a*b}, {b*n}).';import math;ans=math.gcd(a*b,b*n)
-    elif i==24: title='Kraken tentacle V';kind='choice';prompt='Which algorithm finds shortest paths from one source in a graph with nonnegative edge weights?';options=['Dijkstra','Depth-first search alone','Selection sort','Binary search'];ans=options[0]
-    elif i==25: title='Kraken tentacle VI';prompt=f'How many edges are in a tree with {n+5} vertices?';ans=n+4
-    elif i==26: title='Kraken tentacle VII';prompt=f'Array [{a}, {b}, {n}, {a}, {b}]. How many distinct values occur?';ans=len({a,b,n})
-    elif i==27: title='Kraken tentacle VIII';kind='order';prompt='Arrange the steps of insertion sort for one new element.';options=['Save the new element as key','Shift larger elements of the sorted prefix one position right','Insert the key into the resulting gap'];ans=list(options)
-    elif i==28: title='Kraken tentacle IX';prompt=f'How many subsets (including empty) does a set of {n} distinct elements have?';ans=2**n
-    else: title='Skull Crown';prompt=f'Fibonacci starts F(0)=0, F(1)=1. Compute F({n+2}).';x,y=0,1
-    if i==29:
-        for _ in range(n+2):x,y=y,x+y
+    elif i==6: title='Repair sequence'; code=assign('x',a)+'\n'+loop('i',1,n,line('x = x * 2 - i'))+'\n'+out('x'); ans=a
+    elif i==7: title='Correct the lookout';kind='choice';prompt=f'An array has {n} elements. A loop must visit every adjacent pair (i, i+1) exactly once. Select the correct loop header.'; options=[f'for i in range({n-1})',f'for i in range(1, {n})',f'for i in range({n})',f'for i in range(1, {n+1})'] if py else [f'for (int i=0; i<{n-1}; i++)',f'for (int i=1; i<{n}; i++)',f'for (int i=0; i<{n}; i++)',f'for (int i=1; i<={n}; i++)'];ans=options[0]
+    elif i==8: title='Deck grid'; code=assign('x',0)+'\n'+loop('i',0,n,loop('j',0,'i',line('x += j + 1')))+'\n'+out('x');ans=sum(j+1 for i in range(n) for j in range(i))
+    elif i==9: title='Launch manifest';kind='order';prompt='Arrange the phases of a prefix-sum algorithm that preprocesses the zero-indexed array before receiving inclusive range sum queries [L,R].'; options=['Initialize P[0] = 0','Build P[i+1] = P[i] + A[i] for each i in ascending order','Read the query bounds L and R','Return P[R+1] - P[L]'];ans=list(options)
+    elif i==10: title='Storm compass';code=assign('x',0)+'\n'+loop('i',1,n+1,line('x += i * (i % 3)'))+'\n'+out('x');ans=sum(i*(i%3) for i in range(1,n+1))
+    elif i==11: title='Broken loop';kind='choice';prompt='Binary search for the first index with A[i] >= target uses a half-open interval [low, high). After computing mid, A[mid] >= target. Which update preserves the answer and guarantees progress?';options=['high = mid','high = mid - 1','low = mid + 1','low = mid'];ans=options[0]
+    elif i==12: title='Wave checksum';code=assign('x',0)+'\n'+loop('i',0,n,loop('j',0,b,line('x += (i + j) % 3')))+'\n'+out('x');ans=sum((i+j)%3 for i in range(n) for j in range(b))
+    elif i==13: title='Volcano path';prompt=f'A queue starts with [{a}, {b}, {n}] (front first). Repeat {n} times: dequeue x; enqueue x+1; enqueue 2*x. What is the front value afterward?';from collections import deque; d=deque([a,b,n]);
+    elif i==14: title='Lava steps';code=assign('x',a)+'\n'+loop('i',0,n,line('x = (x * 3 + i) % 17'))+'\n'+out('x');ans=a
+    elif i==15: title='Shortest crossing';prompt=f'Undirected weighted graph: A–B={a}, A–C={a+b}, B–C=1, B–D={n+2}, C–D={n}, A–D={a+n+5}. What is the shortest distance from A to D?';ans=a+1+n
+    elif i==16: title='Reef search';prompt=f'Binary search for a missing key larger than every element in a sorted array of {2**n-2} elements. Use inclusive low/high and floor midpoint. How many comparisons, one per iteration?';ans=n
+    elif i==17: title='Phantom stack';prompt=f'Evaluate the postfix expression: {a} {b} + {n} * {a} - {b} +';ans=(a+b)*n-a+b
+    elif i==18: title='Navigation procedure';kind='order';prompt='Order the phases of breadth-first search to find a shortest path in an unweighted graph.';options=['Set start distance to 0 and enqueue start','Dequeue vertices and assign distance+1 to unvisited neighbors, recording parents and enqueuing them','Stop when the target is dequeued (or the queue is exhausted)','If reached, reconstruct the path by following parents from target to start'];ans=list(options)
+    elif i==19: title='Tidal complexity';kind='choice';prompt='For i = 1,2,4,8,... up to n, an inner loop runs exactly i times. What is the tight total running time?';options=['Θ(n)','Θ(n log n)','Θ(log n)','Θ(n²)'];ans=options[0]
+    elif i==20: title='Kraken tentacle I';prompt=f'Compute the number of ways to climb {n+3} stairs using steps of size 1 or 2, where order matters.';x,y=1,1
+    elif i==21: title='Kraken tentacle II';prompt=f'0/1 knapsack: capacity {n+5}. Items (weight,value): (2,{a+3}), (3,{b+4}), (4,{n+5}), (5,{a+b+2}), (6,{a+n+1}). Each item can be used once. Find the maximum total value.';items=[(2,a+3),(3,b+4),(4,n+5),(5,a+b+2),(6,a+n+1)];ans=max(sum(v for j,(w,v) in enumerate(items) if mask>>j&1) for mask in range(32) if sum(w for j,(w,v) in enumerate(items) if mask>>j&1)<=n+5)
+    elif i==22: title='Kraken tentacle III';arr=[-a,b,-1,n,-b,a+2,-n,b+3,-2];prompt=f'Maximum sum of a nonempty contiguous subarray of {arr}?';ans=max(sum(arr[l:r]) for l in range(len(arr)) for r in range(l+1,len(arr)+1))
+    elif i==23: title='Kraken tentacle IV';prompt=f'How many integers k with 1 <= k <= {a*b+n*3} are divisible by exactly one of {a} and {b} (not both)?';import math;limit=a*b+n*3;ans=limit//a+limit//b-2*(limit//math.lcm(a,b))
+    elif i==24: title='Kraken tentacle V';prompt=f'An undirected graph has edges A-B:{a}, A-C:{b}, B-C:2, B-D:{n}, C-D:3, C-E:{a+2}, D-E:1, A-E:{a+b+n}. What is the total weight of a minimum spanning tree?';edges=[(a,0,1),(b,0,2),(2,1,2),(n,1,3),(3,2,3),(a+2,2,4),(1,3,4),(a+b+n,0,4)];groups=list(range(5));ans=0
+    elif i==25: title='Kraken tentacle VI';prompt=f'A recursive function has f(0)=1, f(1)=2, and f(k)=2*f(k-1)+f(k-2) for k>=2. Compute f({n+3}) modulo 97.';x,y=1,2
+    elif i==26: title='Kraken tentacle VII';arr=[a,b,n,a+1,b-1,n+2,a,b+2];prompt=f'Find the length of the longest strictly increasing subsequence of {arr}. Elements need not be contiguous.';dp=[1]*len(arr);ans=1
+    elif i==27: title='Kraken tentacle VIII';arr=[a,b,n,a-1,b+2,n-2,a+3];prompt=f'Count inversions in {arr}. An inversion is a pair i<j with A[i]>A[j].';ans=sum(arr[j]<arr[k] for k in range(len(arr)) for j in range(k+1,len(arr)))
+    elif i==28: title='Kraken tentacle IX';prompt=f'Grid paths from (0,0) to ({n},{a}) using only right and up moves. The cell (1,1) is forbidden. How many paths avoid it?';import math;ans=math.comb(n+a,n)-2*math.comb(n+a-2,n-1)
+    else: title='Skull Crown';prompt=f'Using unlimited coins of denominations 1, {a}, and {a+b}, what is the minimum number of coins required to make {a*b+n+10}?';target=a*b+n+10;dp=[0]+[target+1]*target;ans=0
+    if i==6:
+        for j in range(1,n):ans=ans*2-j
+    if i==13:
+        for _ in range(n):
+            x=d.popleft();d.extend([x+1,2*x])
+        ans=d[0]
+    if i==14:
+        for j in range(n):ans=(ans*3+j)%17
+    if i==20:
+        for _ in range(n+3):x,y=y,x+y
         ans=x
+    if i==24:
+        for w,u,v in sorted(edges):
+            if groups[u]!=groups[v]:
+                old,new=groups[v],groups[u];groups=[new if g==old else g for g in groups];ans+=w
+    if i==25:
+        for _ in range(n+3):x,y=y,(2*y+x)%97
+        ans=x
+    if i==26:
+        for j in range(len(arr)):
+            dp[j]=1+max((dp[k] for k in range(j) if arr[k]<arr[j]),default=0)
+        ans=max(dp)
+    if i==29:
+        for j in range(1,target+1):dp[j]=1+min(dp[j-c] for c in (1,a,a+b) if c<=j)
+        ans=dp[target]
     if options:rng.shuffle(options)
-    return {'id':i,'title':title,'prompt':prompt,'code':code,'kind':kind,'options':options,'answer':ans,'island':ISLANDS[island(i)]}
+    return {'id':i,'difficulty':difficulty(i),'title':title,'prompt':prompt,'code':code,'kind':kind,'options':options,'answer':ans,'island':ISLANDS[island(i)]}
 
 def correct(q,answer):
     if q['kind']=='number': return isinstance(answer,str) and answer.strip()==str(q['answer'])
