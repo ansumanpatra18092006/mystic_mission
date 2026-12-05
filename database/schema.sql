@@ -1,0 +1,10 @@
+create table if not exists event_state(id int primary key check(id=1), starts_at timestamptz, ends_at timestamptz);
+insert into event_state(id) values(1) on conflict do nothing;
+create table if not exists captains(id uuid primary key default gen_random_uuid(), invite_hash text unique not null, token_hash text unique, captain text not null, ship text, vessel text, language text, status text not null default 'invited' check(status in ('invited','ready','sailing','finished','disqualified','defeated','expired')), progress int not null default 0 check(progress between 0 and 10), variant int not null, finished_at timestamptz, advanced_at timestamptz, pending_id uuid, pending_at timestamptz, reason text);
+create table if not exists submissions(id uuid primary key, captain_id uuid references captains(id), question int not null, source text not null, verdict text not null, created_at timestamptz default now());
+create table if not exists violations(id bigint generated always as identity primary key, captain_id uuid references captains(id), reason text not null, created_at timestamptz default now());
+alter table event_state enable row level security;
+alter table captains enable row level security;
+alter table submissions enable row level security;
+alter table violations enable row level security;
+revoke all on event_state,captains,submissions,violations from anon,authenticated;
