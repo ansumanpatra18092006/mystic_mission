@@ -9,6 +9,7 @@ from psycopg_pool import ConnectionPool
 from psycopg.rows import dict_row
 from questions import question, ISLANDS, VESSELS, ROUTES, UPGRADES, TOTAL, correct, island
 from datetime import timedelta
+from ranking import rank_rows
 
 def digest(s): return hashlib.sha256(s.encode()).hexdigest()
 @asynccontextmanager
@@ -26,7 +27,7 @@ def admin(x_admin_key:str=Header(default='')):
 def bearer(authorization:str=Header(default='')):
     if not authorization.startswith('Bearer '): raise HTTPException(401,'Captain authorization required')
     return digest(authorization[7:])
-def event(c): return c.execute('select *,now() as server_now from event_state where id=1').fetchone()
+def event(c): return c.execute('select *,clock_timestamp() as server_now from event_state where id=1').fetchone()
 def sync(c):
     e=event(c)
     if e['starts_at'] and e['starts_at']<=e['server_now']:
@@ -94,21 +95,34 @@ def start(body:Start):
 def me(token=Depends(bearer)):
     with pool().connection() as c:
         e=sync(c);return view(captain(c,token),e)
+def ranked_captains(c,e):
+    rows=c.execute("""
+        select p.id,p.captain,p.ship,p.vessel,p.language,p.progress,p.status,
+               p.reason,p.finished_at,p.advanced_at,p.health,p.fuel,p.gold,p.boss_hp,
+               coalesce(s.incorrect_attempts,0) as incorrect_attempts
+        from captains p
+        left join (select captain_id,count(*) as incorrect_attempts from submissions
+                   where verdict='Incorrect' group by captain_id) s on s.captain_id=p.id
+    """).fetchall()
+    return rank_rows(rows, started=bool(e['starts_at']))
+def results_final(e):
+    return bool(e['ends_at'] and e['server_now']>=e['ends_at'])
 @app.get('/leaderboard')
 def leaderboard():
     with pool().connection() as c:
         e=sync(c)
-        rows=c.execute("select captain,ship,vessel,progress,status,finished_at,health,fuel,boss_hp from captains where status!='invited' order by case status when 'finished' then 0 when 'sailing' then 1 when 'ready' then 1 when 'expired' then 2 else 3 end,progress desc,finished_at asc nulls last,advanced_at asc nulls last,id").fetchall()
-    return {'rows':rows,'starts_at':e['starts_at'],'ends_at':e['ends_at'],'server_now':e['server_now']}
+        public_fields=('captain','ship','vessel','progress','status','finished_at','advanced_at','health','fuel','gold','boss_hp','incorrect_attempts','rank')
+        rows=[{k:r[k] for k in public_fields} for r in ranked_captains(c,e) if r['status']!='invited']
+        return {'rows':rows,'starts_at':e['starts_at'],'ends_at':e['ends_at'],'server_now':e['server_now'],'final':results_final(e)}
 @app.get('/admin/roster',dependencies=[Depends(admin)])
 def roster():
     with pool().connection() as c:
-        e=sync(c);rows=c.execute('select id,captain,ship,language,progress,status,reason,finished_at from captains order by captain').fetchall()
-    return {'event':e,'rows':rows}
+        e=sync(c);rows=ranked_captains(c,e)
+        return {'event':e,'rows':rows,'final':results_final(e)}
 @app.post('/admin/disqualify',dependencies=[Depends(admin)])
 def kick(body:Kick):
     with pool().connection() as c:
-        p=c.execute("update captains set status='disqualified',reason=%s where id=%s and status in ('invited','ready','sailing','finished') returning id",(body.reason,body.id)).fetchone()
+        p=c.execute("update captains set status='disqualified',reason=%s where id=%s and status in ('invited','ready','sailing','finished','expired') returning id",(body.reason,body.id)).fetchone()
         if not p: raise HTTPException(409,'Cannot disqualify this captain')
         c.execute('insert into violations(captain_id,reason) values(%s,%s)',(p['id'],body.reason))
     return {'ok':True}
@@ -158,7 +172,9 @@ def submit(body:Submission,token=Depends(bearer)):
         if len(json.dumps(body.answer))>2000: raise HTTPException(400,'Answer too long')
         q=question(p['progress'],p['variant'],p['language'],p['route'] or 'safe')
         ok=correct(q,body.answer); verdict='Accepted' if ok else 'Incorrect'
-        c.execute('insert into submissions(id,captain_id,question,source,verdict) values(%s,%s,%s,%s,%s)',(uuid.uuid4(),p['id'],body.question,json.dumps(body.answer),verdict))
+        judged_at=c.execute('select clock_timestamp() as t').fetchone()['t']
+        if judged_at>=e['ends_at']: raise HTTPException(409,'Event time ended')
+        c.execute('insert into submissions(id,captain_id,question,source,verdict,created_at) values(%s,%s,%s,%s,%s,%s)',(uuid.uuid4(),p['id'],body.question,json.dumps(body.answer),verdict,judged_at))
         if not ok:
             damage=12 if p['route']=='risky' else 6
             p=c.execute("update captains set health=greatest(1,health-%s),available_at=now()+%s*interval '1 second' where id=%s returning *",(damage,30 if p['health']<=damage else 15,p['id'])).fetchone()
@@ -168,5 +184,5 @@ def submit(body:Submission,token=Depends(bearer)):
             boss= max(0,100-(p['progress']-19)*10) if p['progress']>=20 else 100
             delay=0 if p['progress']==29 else max(1,8-p['attack']) if p['progress']>=20 else max(1,8-p['speed'])
             if p['health']<=20: delay+=8
-            p=c.execute("update captains set progress=progress+1,gold=gold+%s,boss_hp=%s,route=null,available_at=now()+%s*interval '1 second',advanced_at=clock_timestamp(),status=case when progress=29 then 'finished' else status end,finished_at=case when progress=29 then clock_timestamp() else finished_at end where id=%s returning *",(reward,boss,delay,p['id'])).fetchone()
+            p=c.execute("update captains set progress=progress+1,gold=gold+%s,boss_hp=%s,route=null,available_at=now()+%s*interval '1 second',advanced_at=%s,status=case when progress=29 then 'finished' else status end,finished_at=case when progress=29 then %s else finished_at end where id=%s returning *",(reward,boss,delay,judged_at,judged_at,p['id'])).fetchone()
         return {'verdict':verdict,'state':view(p,e)}
