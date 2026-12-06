@@ -7,6 +7,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from psycopg_pool import ConnectionPool
 from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
+from fastapi.encoders import jsonable_encoder
 from questions import question, ISLANDS, VESSELS, ROUTES, UPGRADES, TOTAL, correct, island
 from datetime import timedelta
 from ranking import rank_rows
@@ -59,7 +61,8 @@ class Join(BaseModel):
     vessel:Literal['Sloop','Brigantine','Galleon']
     language:Literal['python','c','java']
 class Start(BaseModel): minutes:Literal[90]=90
-class End(BaseModel): confirmation:Literal['END EVENT']
+class End(BaseModel): confirmation:Literal['END EVENT']; starts_at:datetime
+class Reset(BaseModel): confirmation:Literal['RESET EVENT']; starts_at:datetime
 class Submission(BaseModel): question:int=Field(ge=0,le=29); answer:str|list[str]
 class Violation(BaseModel):
     reason:Literal['tab_hidden','window_blur','page_exit','declared_defeat']
@@ -103,6 +106,7 @@ def end(body:End):
     with pool().connection() as c:
         e=c.execute('select * from event_state where id=1 for update').fetchone()
         if not e['starts_at']: raise HTTPException(409,'Event has not started')
+        if e['starts_at']!=body.starts_at: raise HTTPException(409,'Event changed; refresh dashboard')
         now=c.execute('select clock_timestamp() as t').fetchone()['t']
         if e['ends_at']<=now: raise HTTPException(409,'Event already ended')
         c.execute('update event_state set ends_at=%s where id=1',(now,))
@@ -136,9 +140,36 @@ def roster():
     with pool().connection() as c:
         e=sync(c);rows=ranked_captains(c,e)
         return {'event':e,'rows':rows,'final':results_final(e)}
+@app.get('/admin/history',dependencies=[Depends(admin)])
+def history():
+    with pool().connection() as c:
+        return {'events':c.execute('select id,starts_at,ends_at,archived_at,jsonb_array_length(results) as teams from event_history order by starts_at desc').fetchall()}
+@app.get('/admin/history/{archive_id}',dependencies=[Depends(admin)])
+def archived_results(archive_id:uuid.UUID):
+    with pool().connection() as c:
+        row=c.execute('select * from event_history where id=%s',(archive_id,)).fetchone()
+        if not row: raise HTTPException(404,'Archive not found')
+        return row
+@app.post('/admin/reset',dependencies=[Depends(admin)])
+def reset(body:Reset):
+    with pool().connection() as c:
+        # Exclusive event lock serializes reset against gameplay, registration and launch.
+        e=c.execute('select *,clock_timestamp() as server_now from event_state where id=1 for update').fetchone()
+        if not results_final(e): raise HTTPException(409,'Only an ended event can be reset')
+        if e['starts_at']!=body.starts_at: raise HTTPException(409,'Event changed; refresh dashboard')
+        e=sync(c)
+        rows=ranked_captains(c,e)
+        archive=c.execute('insert into event_history(starts_at,ends_at,results) values(%s,%s,%s) returning id',(e['starts_at'],e['ends_at'],Jsonb(jsonable_encoder(rows)))).fetchone()
+        # Archive and reset are one transaction. Delete dependents first.
+        c.execute('delete from submissions')
+        c.execute('delete from violations')
+        c.execute('delete from captains')
+        c.execute('update event_state set starts_at=null,ends_at=null where id=1')
+        return {'ok':True,'archive_id':archive['id']}
 @app.post('/admin/disqualify',dependencies=[Depends(admin)])
 def kick(body:Kick):
     with pool().connection() as c:
+        event(c)
         p=c.execute("update captains set status='disqualified',reason=%s where id=%s and status in ('invited','ready','sailing','finished','expired') returning id",(body.reason,body.id)).fetchone()
         if not p: raise HTTPException(409,'Cannot disqualify this captain')
         c.execute('insert into violations(captain_id,reason) values(%s,%s)',(p['id'],body.reason))
