@@ -28,7 +28,7 @@ def admin(x_admin_key:str=Header(default='')):
 def bearer(authorization:str=Header(default='')):
     if not authorization.startswith('Bearer '): raise HTTPException(401,'Captain authorization required')
     return digest(authorization[7:])
-def event(c): return c.execute('select *,clock_timestamp() as server_now from event_state where id=1').fetchone()
+def event(c): return c.execute('select *,clock_timestamp() as server_now from event_state where id=1 for share').fetchone()
 def sync(c):
     e=event(c)
     if e['starts_at'] and e['starts_at']<=e['server_now']:
@@ -58,7 +58,8 @@ class Join(BaseModel):
     ship:str=Field(min_length=1,max_length=60)
     vessel:Literal['Sloop','Brigantine','Galleon']
     language:Literal['python','c','java']
-class Start(BaseModel): minutes:int=Field(default=75,ge=1,le=360)
+class Start(BaseModel): minutes:Literal[90]=90
+class End(BaseModel): confirmation:Literal['END EVENT']
 class Submission(BaseModel): question:int=Field(ge=0,le=29); answer:str|list[str]
 class Violation(BaseModel):
     reason:Literal['tab_hidden','window_blur','page_exit','declared_defeat']
@@ -93,10 +94,19 @@ def join(body:Join):
 @app.post('/admin/start',dependencies=[Depends(admin)])
 def start(body:Start):
     with pool().connection() as c:
-        e=c.execute("update event_state set starts_at=now(),ends_at=now()+%s*interval '1 minute' where id=1 and starts_at is null returning *",(body.minutes,)).fetchone()
+        e=c.execute("update event_state set starts_at=now(),ends_at=now()+interval '90 minutes' where id=1 and starts_at is null returning *").fetchone()
         if not e: raise HTTPException(409,'Event already started')
         sync(c)
     return e
+@app.post('/admin/end',dependencies=[Depends(admin)])
+def end(body:End):
+    with pool().connection() as c:
+        e=c.execute('select * from event_state where id=1 for update').fetchone()
+        if not e['starts_at']: raise HTTPException(409,'Event has not started')
+        now=c.execute('select clock_timestamp() as t').fetchone()['t']
+        if e['ends_at']<=now: raise HTTPException(409,'Event already ended')
+        c.execute('update event_state set ends_at=%s where id=1',(now,))
+        return sync(c)
 @app.get('/me')
 def me(token=Depends(bearer)):
     with pool().connection() as c:
