@@ -132,9 +132,8 @@ def results_final(e):
 def leaderboard():
     with pool().connection() as c:
         e=sync(c)
-        public_fields=('captain','ship','vessel','progress','status','finished_at','advanced_at','health','fuel','gold','boss_hp','incorrect_attempts','violation_count','rank')
-        rows=[{k:r[k] for k in public_fields} for r in ranked_captains(c,e) if r['status']!='invited']
-        return {'rows':rows,'starts_at':e['starts_at'],'ends_at':e['ends_at'],'server_now':e['server_now'],'final':results_final(e)}
+        # Public clients need the shared clock, never comparative standings.
+        return {'rows':[], 'starts_at':e['starts_at'],'ends_at':e['ends_at'],'server_now':e['server_now'],'final':results_final(e)}
 @app.get('/admin/roster',dependencies=[Depends(admin)])
 def roster():
     with pool().connection() as c:
