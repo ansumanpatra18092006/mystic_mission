@@ -60,7 +60,7 @@ class Join(BaseModel):
     ship:str=Field(min_length=1,max_length=60)
     vessel:Literal['Sloop','Brigantine','Galleon']
     language:Literal['python','c','java']
-class Start(BaseModel): minutes:Literal[90]=90
+class Start(BaseModel): minutes:Literal[120]=120
 class End(BaseModel): confirmation:Literal['END EVENT']; starts_at:datetime
 class Reset(BaseModel): confirmation:Literal['RESET EVENT']; starts_at:datetime
 class Submission(BaseModel): question:int=Field(ge=0,le=29); answer:str|list[str]
@@ -97,7 +97,7 @@ def join(body:Join):
 @app.post('/admin/start',dependencies=[Depends(admin)])
 def start(body:Start):
     with pool().connection() as c:
-        e=c.execute("update event_state set starts_at=now(),ends_at=now()+interval '90 minutes' where id=1 and starts_at is null returning *").fetchone()
+        e=c.execute("update event_state set starts_at=now(),ends_at=now()+interval '120 minutes' where id=1 and starts_at is null returning *").fetchone()
         if not e: raise HTTPException(409,'Event already started')
         sync(c)
     return e

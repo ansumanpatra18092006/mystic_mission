@@ -1,84 +1,103 @@
 """Deterministic, server-only puzzle variants. No participant code is executed."""
-import random, hashlib
+import random
 ISLANDS=['Whispering Cove','Echo Ruins','Ember Isle','Phantom Reef','Skull Crown']
 VESSELS={'Sloop':{'health':85,'fuel':95,'speed':3,'attack':2},'Brigantine':{'health':95,'fuel':90,'speed':2,'attack':3},'Galleon':{'health':110,'fuel':85,'speed':1,'attack':4}}
 ROUTES={'safe':{'fuel':6,'seconds':24,'gold':12},'risky':{'fuel':10,'seconds':10,'gold':20}}
 UPGRADES={'repair':(25,25),'fuel':(20,25),'sails':(40,1),'cannon':(40,1)}
 TOTAL=30
-# Six introductory, fifteen intermediate, nine advanced gates.
-def difficulty(i): return "easy" if i<6 else "medium" if i<21 else "hard"
+# 8 easy, 14 medium, 8 hard; difficulty is a design target.
+def difficulty(i):
+    return 'easy' if i<6 or 10<=i<12 else 'hard' if 18<=i<20 or i>=24 else 'medium'
 
 def island(i): return 0 if i<10 else 1 if i<13 else 2 if i<16 else 3 if i<20 else 4
 
 def question(i,seed,lang,route='safe'):
-    rng=random.Random(f'{seed}:{i}:{lang}:{route}')
-    a,b,n=rng.randint(2,9),rng.randint(2,8),rng.randint(3,8)
-    if route=='risky': n+=3
-    # Every gate has its own algorithm pattern and deterministic numeric variant.
+    if not 0 <= i < TOTAL: raise ValueError('Invalid gate')
+    rng=random.Random(f'{seed}:{i}:{route}')
+    a,b,n=rng.randint(2,9),rng.randint(2,8),rng.randint(4,6)
+    if route=='risky': n+=1
     py=lang=='python'; java=lang=='java'
-    def loop(var,start,stop,body):
-        if py:return f'for {var} in range({start}, {stop}):\n'+ '\n'.join('    '+s for s in body.splitlines())
-        return f'for (int {var} = {start}; {var} < {stop}; {var}++) {{\n'+ '\n'.join('    '+s for s in body.splitlines())+'\n}'
-    def assign(v,x):return f'{v} = {x}' if py else f'int {v} = {x};'
-    def line(s):return s if py else s+';'
-    def out(v):return f'print({v})' if py else f'System.out.println({v});' if java else f'printf("%d", {v});'
-    title=''; code=''; prompt='Enter the exact integer output.'; kind='number'; options=None
-    if i==0: title='Supply ledger'; code=assign('x',a)+'\n'+line(f'x += {b}')+'\n'+out('x'); ans=a+b
-    elif i==1: title='Rope bundles'; code=out(f'{a} * {b} + {n}');ans=a*b+n
-    elif i==2: title='Cargo remainder'; code=out(f'{a*b+n} % {b}');ans=(a*b+n)%b
-    elif i==3: title='Sail counter';code=assign('x',a)+'\n'+loop('i',0,n,line('x += 2'))+'\n'+out('x');ans=a+2*n
-    elif i==4: title='Signal parity';code=assign('x',a)+'\n'+loop('i',0,n,line('x += i % 2'))+'\n'+out('x');ans=a+n//2
-    elif i==5: title='Anchor division'; code=out(f'{a*b+n} // {b}' if py else f'{a*b+n} / {b}');ans=(a*b+n)//b
-    elif i==6: title='Repair sequence'; code=assign('x',a)+'\n'+loop('i',1,n,line('x = x * 2 - i'))+'\n'+out('x'); ans=a
-    elif i==7: title='Correct the lookout';kind='choice';prompt=f'An array has {n} elements. A loop must visit every adjacent pair (i, i+1) exactly once. Select the correct loop header.'; options=[f'for i in range({n-1})',f'for i in range(1, {n})',f'for i in range({n})',f'for i in range(1, {n+1})'] if py else [f'for (int i=0; i<{n-1}; i++)',f'for (int i=1; i<{n}; i++)',f'for (int i=0; i<{n}; i++)',f'for (int i=1; i<={n}; i++)'];ans=options[0]
-    elif i==8: title='Deck grid'; code=assign('x',0)+'\n'+loop('i',0,n,loop('j',0,'i',line('x += j + 1')))+'\n'+out('x');ans=sum(j+1 for i in range(n) for j in range(i))
-    elif i==9: title='Launch manifest';kind='order';prompt='Arrange the phases of a prefix-sum algorithm that preprocesses the zero-indexed array before receiving inclusive range sum queries [L,R].'; options=['Initialize P[0] = 0','Build P[i+1] = P[i] + A[i] for each i in ascending order','Read the query bounds L and R','Return P[R+1] - P[L]'];ans=list(options)
-    elif i==10: title='Storm compass';code=assign('x',0)+'\n'+loop('i',1,n+1,line('x += i * (i % 3)'))+'\n'+out('x');ans=sum(i*(i%3) for i in range(1,n+1))
-    elif i==11: title='Broken loop';kind='choice';prompt='Binary search for the first index with A[i] >= target uses a half-open interval [low, high). After computing mid, A[mid] >= target. Which update preserves the answer and guarantees progress?';options=['high = mid','high = mid - 1','low = mid + 1','low = mid'];ans=options[0]
-    elif i==12: title='Wave checksum';code=assign('x',0)+'\n'+loop('i',0,n,loop('j',0,b,line('x += (i + j) % 3')))+'\n'+out('x');ans=sum((i+j)%3 for i in range(n) for j in range(b))
-    elif i==13: title='Volcano path';prompt=f'A queue starts with [{a}, {b}, {n}] (front first). Repeat {n} times: dequeue x; enqueue x+1; enqueue 2*x. What is the front value afterward?';from collections import deque; d=deque([a,b,n]);
-    elif i==14: title='Lava steps';code=assign('x',a)+'\n'+loop('i',0,n,line('x = (x * 3 + i) % 17'))+'\n'+out('x');ans=a
-    elif i==15: title='Shortest crossing';prompt=f'Undirected weighted graph: A–B={a}, A–C={a+b}, B–C=1, B–D={n+2}, C–D={n}, A–D={a+n+5}. What is the shortest distance from A to D?';ans=a+1+n
-    elif i==16: title='Reef search';prompt=f'Binary search for a missing key larger than every element in a sorted array of {2**n-2} elements. Use inclusive low/high and floor midpoint. How many comparisons, one per iteration?';ans=n
-    elif i==17: title='Phantom stack';prompt=f'Evaluate the postfix expression: {a} {b} + {n} * {a} - {b} +';ans=(a+b)*n-a+b
-    elif i==18: title='Navigation procedure';kind='order';prompt='Order the phases of breadth-first search to find a shortest path in an unweighted graph.';options=['Set start distance to 0 and enqueue start','Dequeue vertices and assign distance+1 to unvisited neighbors, recording parents and enqueuing them','Stop when the target is dequeued (or the queue is exhausted)','If reached, reconstruct the path by following parents from target to start'];ans=list(options)
-    elif i==19: title='Tidal complexity';kind='choice';prompt='For i = 1,2,4,8,... up to n, an inner loop runs exactly i times. What is the tight total running time?';options=['Θ(n)','Θ(n log n)','Θ(log n)','Θ(n²)'];ans=options[0]
-    elif i==20: title='Kraken tentacle I';prompt=f'Compute the number of ways to climb {n+3} stairs using steps of size 1 or 2, where order matters.';x,y=1,1
-    elif i==21: title='Kraken tentacle II';prompt=f'0/1 knapsack: capacity {n+5}. Items (weight,value): (2,{a+3}), (3,{b+4}), (4,{n+5}), (5,{a+b+2}), (6,{a+n+1}). Each item can be used once. Find the maximum total value.';items=[(2,a+3),(3,b+4),(4,n+5),(5,a+b+2),(6,a+n+1)];ans=max(sum(v for j,(w,v) in enumerate(items) if mask>>j&1) for mask in range(32) if sum(w for j,(w,v) in enumerate(items) if mask>>j&1)<=n+5)
-    elif i==22: title='Kraken tentacle III';arr=[-a,b,-1,n,-b,a+2,-n,b+3,-2];prompt=f'Maximum sum of a nonempty contiguous subarray of {arr}?';ans=max(sum(arr[l:r]) for l in range(len(arr)) for r in range(l+1,len(arr)+1))
-    elif i==23: title='Kraken tentacle IV';prompt=f'How many integers k with 1 <= k <= {a*b+n*3} are divisible by exactly one of {a} and {b} (not both)?';import math;limit=a*b+n*3;ans=limit//a+limit//b-2*(limit//math.lcm(a,b))
-    elif i==24: title='Kraken tentacle V';prompt=f'An undirected graph has edges A-B:{a}, A-C:{b}, B-C:2, B-D:{n}, C-D:3, C-E:{a+2}, D-E:1, A-E:{a+b+n}. What is the total weight of a minimum spanning tree?';edges=[(a,0,1),(b,0,2),(2,1,2),(n,1,3),(3,2,3),(a+2,2,4),(1,3,4),(a+b+n,0,4)];groups=list(range(5));ans=0
-    elif i==25: title='Kraken tentacle VI';prompt=f'A recursive function has f(0)=1, f(1)=2, and f(k)=2*f(k-1)+f(k-2) for k>=2. Compute f({n+3}) modulo 97.';x,y=1,2
-    elif i==26: title='Kraken tentacle VII';arr=[a,b,n,a+1,b-1,n+2,a,b+2];prompt=f'Find the length of the longest strictly increasing subsequence of {arr}. Elements need not be contiguous.';dp=[1]*len(arr);ans=1
-    elif i==27: title='Kraken tentacle VIII';arr=[a,b,n,a-1,b+2,n-2,a+3];prompt=f'Count inversions in {arr}. An inversion is a pair i<j with A[i]>A[j].';ans=sum(arr[j]<arr[k] for k in range(len(arr)) for j in range(k+1,len(arr)))
-    elif i==28: title='Kraken tentacle IX';prompt=f'Grid paths from (0,0) to ({n},{a}) using only right and up moves. The cell (1,1) is forbidden. How many paths avoid it?';import math;ans=math.comb(n+a,n)-2*math.comb(n+a-2,n-1)
-    else: title='Skull Crown';prompt=f'Using unlimited coins of denominations 1, {a}, and {a+b}, what is the minimum number of coins required to make {a*b+n+10}?';target=a*b+n+10;dp=[0]+[target+1]*target;ans=0
-    if i==6:
-        for j in range(1,n):ans=ans*2-j
-    if i==13:
-        for _ in range(n):
-            x=d.popleft();d.extend([x+1,2*x])
-        ans=d[0]
-    if i==14:
-        for j in range(n):ans=(ans*3+j)%17
-    if i==20:
-        for _ in range(n+3):x,y=y,x+y
-        ans=x
-    if i==24:
-        for w,u,v in sorted(edges):
-            if groups[u]!=groups[v]:
-                old,new=groups[v],groups[u];groups=[new if g==old else g for g in groups];ans+=w
-    if i==25:
-        for _ in range(n+3):x,y=y,(2*y+x)%97
-        ans=x
-    if i==26:
-        for j in range(len(arr)):
-            dp[j]=1+max((dp[k] for k in range(j) if arr[k]<arr[j]),default=0)
-        ans=max(dp)
-    if i==29:
-        for j in range(1,target+1):dp[j]=1+min(dp[j-c] for c in (1,a,a+b) if c<=j)
-        ans=dp[target]
-    if options:rng.shuffle(options)
+    def indent(s): return '\n'.join('    '+x for x in s.splitlines())
+    def block(kind,cond,body):
+        return f'{kind} {cond}:\n{indent(body)}' if py else f'{kind} ({cond}) {{\n{indent(body)}\n}}'
+    def loop(v,start,stop,body):
+        return f'for {v} in range({start}, {stop}):\n{indent(body)}' if py else f'for (int {v} = {start}; {v} < {stop}; {v}++) {{\n{indent(body)}\n}}'
+    def assign(v,x): return f'{v} = {x}' if py else f'int {v} = {x};'
+    def line(s): return s if py else s+';'
+    def out(v): return f'print({v})' if py else f'System.out.println({v});' if java else f'printf("%d", {v});'
+    def arr(v,x): return f'{v} = {x}' if py else ('int[] ' if java else 'int ')+v+('' if java else '[]')+' = {'+', '.join(map(str,x))+'};'
+    def seq(*x): return '\n'.join(x)
+    div='//' if py else '/'; AND='and' if py else '&&'; OR='or' if py else '||'
+    code=''; prompt='Enter the exact integer output.'; kind='number'; options=None
+    def choices(answer,*wrong): return [str(x) for x in (answer,*wrong)],str(answer)
+    def order(*steps): return list(steps),list(steps)
+    if i==0:
+        title='Supply ledger'; code=out(f'({a} + {b}) * 2 - {n}'); v=(a+b)*2-n; kind='choice'; prompt='Select the exact integer output.'; options,ans=choices(v,v+1,v-1,v+2)
+    elif i==1:
+        title='Rope bundles'; kind='choice'; prompt='Fill the blank so the bonus is added only when x is even.'; code=seq(assign('x',a),block('if','x % 2 ___ 0',line(f'x += {b}')),out('x')); options,ans=choices('==','!=','>','<')
+    elif i==2:
+        title='Cargo remainder'; v=a*10+b; code=out(f'({v} {div} 10) + ({v} % 10)'); ans=a+b
+    elif i==3:
+        title='Sail counter'; code=seq(assign('x',a),loop('i',1,n+1,line('x += i')),out('x')); ans=a+n*(n+1)//2
+    elif i==4:
+        title='Signal parity'; kind='choice'; prompt='Which condition accepts exactly the positive even integers?'; options,ans=choices(f'x > 0 {AND} x % 2 == 0',f'x > 0 {OR} x % 2 == 0',f'x >= 0 {AND} x % 2 == 0',f'x > 0 {AND} x % 2 != 0')
+    elif i==5:
+        title='Broken compass'; kind='choice'; prompt=f'The loop must print integers 1 through {n}, inclusive. Which loop header fixes it?'; code=loop('i',1,n,out('i')); options,ans=choices(f'for i in range(1, {n+1}):',f'for i in range(0, {n}):',f'for i in range(2, {n+1}):',f'for i in range(1, {n}):') if py else choices(f'for (int i=1; i<={n}; i++)',f'for (int i=0; i<{n}; i++)',f'for (int i=2; i<={n}; i++)',f'for (int i=1; i<{n}; i++)')
+    elif i==6:
+        title='Anchor division'; code=seq(assign('x',a),loop('i',1,n+1,seq(block('if','i % 2 == 0',line('x += i')),block('if','i % 2 != 0',line('x -= i')))),out('x')); ans=a+sum(j if j%2==0 else -j for j in range(1,n+1))
+    elif i==7:
+        title='Lookout signal'; kind='choice'; prompt='The loop should sum the decimal digits of a positive integer. Replace the faulty update to n.'; code=seq(assign('n',100*a+10*b+n),assign('s',0),block('while','n > 0',seq(line('s += n % 10'),line('n = n % 10'))),out('s')); options,ans=choices(f'n = n {div} 10','n = n % 10','n = n - 1','n = n * 10')
+    elif i==8:
+        title='Deck grid'; code=seq(assign('x',0),loop('i',1,n,loop('j',0,'i',line('x += j + 1'))),out('x')); ans=sum(j+1 for k in range(1,n) for j in range(k))
+    elif i==9:
+        title='Launch manifest'; kind='order'; prompt='Arrange the algorithm to reverse the digits of a positive integer.'; options,ans=order('Initialize reverse to zero','While n is positive, extract its last digit using remainder by 10','Multiply reverse by 10 and add the digit','Remove the last digit of n using integer division by 10; repeat the loop','Display reverse after the loop')
+    elif i==10:
+        title='Storm supplies'; prompt=f'A ship has {a*b*10} gold. It spends {a*10} gold on repairs and divides the rest equally among {b} crew members. How much does each receive, rounded down to a whole coin?'; ans=(a*b*10-a*10)//b
+    elif i==11:
+        title='Broken loop'; x=[a,b,n,a+b,n+2]; kind='choice'; prompt='Fill the blank to add the second and fourth elements of the array.'; code=seq(arr('v',x),out('v[1] + v[___]')); options,ans=choices(3,2,4,0)
+    elif i==12:
+        title='Wave checksum'; x=[a,b,n,a+3,b+1,n-1]; code=seq(arr('v',x),assign('s',0),loop('i',0,len(x)-1,block('if','v[i] < v[i+1]',line('s += v[i]'))),out('s')); ans=sum(u for u,v in zip(x,x[1:]) if u<v)
+    elif i==13:
+        title='Volcano cargo'; word=rng.choice(['abacaba','banana','coconut','seashell']); ch=rng.choice(sorted(set(word))); prompt=f'In the string "{word}", count occurrences of the character "{ch}" at even zero-based indices only.'; v=word[::2].count(ch); kind='choice'; options,ans=choices(v,v+1,v+2,v+3)
+    elif i==14:
+        title='Lava steps'; kind='order'; prompt='Arrange a trial division algorithm to test whether an integer n >= 2 is prime.'; options,ans=order('Start with divisor d = 2','While d is less than n, test whether n is divisible by d','If divisible, return not prime; otherwise increment d and repeat','If the loop ends without a divisor, return prime')
+    elif i==15:
+        title='Search the coast'; kind='order'; prompt='Arrange a linear search that returns the last occurrence of a target, or -1 if absent.'; options,ans=order('Initialize result to -1','Traverse the array from index zero to the last index','Whenever the element matches the target, store its index in result and continue','Return result after traversal')
+    elif i==16:
+        title='Reef repair'; kind='choice'; prompt='The loop should stop when x becomes zero or negative. Which replacement update guarantees termination for positive x?'; code=seq(assign('x',n),block('while','x > 0',line('x += 2'))); options,ans=choices('x -= 2','x += 2','x *= 2','x += 0')
+    elif i==17:
+        title='Phantom stack'; prompt=f'An empty stack receives push({a}), push({b}), pop(), push({n}), push({a+b}), pop(), push({n+1}), pop(). What is the sum of the two remaining elements?'; ans=a+n
+    elif i==18:
+        title='Navigation procedure'; kind='choice'; x=sorted(rng.sample(range(1,50),n+3)); target=x[-1]; lo=0;hi=len(x)-1; count=0
+        while lo<=hi:
+            mid=(lo+hi)//2; count+=1
+            if x[mid]==target: break
+            if x[mid]<target: lo=mid+1
+            else: hi=mid-1
+        prompt=f'Binary search for {target} in {x}. Use inclusive bounds, floor midpoint, and count one comparison per midpoint visited. How many midpoint visits?'; options,ans=choices(count,count-1,count+1,count+2)
+    elif i==19:
+        title='Tidal pattern'; code=seq(assign('s',0),loop('i',1,n+1,loop('j',1,'i + 1',block('if','(i + j) % 2 == 0',line('s += j')))),out('s')); ans=sum(j for k in range(1,n+1) for j in range(1,k+1) if (k+j)%2==0)
+    elif i==20:
+        title='Kraken tentacle I'; word=rng.choice(['pirate','kraken','anchor','ocean']); prompt=f'A program should collect even-indexed characters of "{word}" first and then odd-indexed characters, preserving order in each group. It incorrectly outputs "{word[1::2]+word[::2]}". Select the corrected output.'; v=word[::2]+word[1::2]; kind='choice'; options,ans=choices(v,word[1::2]+word[::2],v[::-1],v+'x')
+    elif i==21:
+        title='Kraken tentacle II'; kind='choice'; prompt='A palindrome test compares left and right characters and advances left by one after a match. Which update must also occur after every match?'; options,ans=choices('Decrease right by one','Increase right by one','Reset right to the last index','Leave right unchanged')
+    elif i==22:
+        title='Kraken tentacle III'; x=[a,b,n,a+b+n,a+b+n,a]; kind='choice'; prompt=f'An algorithm sorts {x} in descending order, then returns index 1 to find the second largest distinct value. Why is this incorrect?'; options,ans=choices('The largest value occurs twice; skip all copies of it before returning the next value','Descending order puts the smallest value first','The first element must always be discarded before sorting','Duplicates never affect the second largest distinct value')
+    elif i==23:
+        title='Kraken tentacle IV'; prompt=f'A recursive function returns 1 when k = 0; otherwise it returns k + f(k-1). What is f({n})?'; v=1+n*(n+1)//2; kind='choice'; options,ans=choices(v,v-1,v+n,v+n+1)
+    elif i==24:
+        title='Kraken tentacle V'; x=[a,b,n,a,b,n,a]; prompt=f'Count pairs of distinct positions i < j with equal values in {x}. Count each pair once.'; ans=sum(u==v for j,v in enumerate(x) for u in x[:j])
+    elif i==25:
+        title='Kraken tentacle VI'; x=rng.sample(range(1,20),n); prompt=f'Bubble sort sorts {x} in ascending order by swapping adjacent elements only when the left is greater. How many swaps are needed?'; ans=sum(u>v for j,v in enumerate(x) for u in x[:j])
+    elif i==26:
+        title='Kraken tentacle VII'; kind='choice'; prompt='In Euclid’s GCD algorithm, a and b are positive initially. Fill the missing update so that each iteration preserves the GCD.'; code=seq(assign('a',a*b),assign('b',b*n),block('while','b != 0',seq(assign('r','a % b'),line('a = b'),line('b = ___'))),out('a')); options,ans=choices('r','a','b','0')
+    elif i==27:
+        title='Kraken tentacle VIII'; x=[a,b,n,a+1,b+1,n+1]; target=a+b; prompt=f'How many pairs of distinct indices i < j in {x} have sum {target}? Count each pair once, even if values repeat.'; ans=sum(u+v==target for j,v in enumerate(x) for u in x[:j])
+    elif i==28:
+        title='Kraken tentacle IX'; x=[[rng.randint(1,9) for _ in range(3)] for _ in range(3)]; prompt=f'Given the 3 by 3 matrix {x}, find the sum of all entries whose row index plus column index is even (zero-based).'; ans=sum(x[r][c] for r in range(3) for c in range(3) if (r+c)%2==0)
+    else:
+        title='Skull Crown'; kind='order'; prompt='Arrange the algorithm to count positive integers in an array whose digit sum is even.'; options,ans=order('Initialize count to zero','For each positive integer, copy it to n and reset digit sum to zero','While n is positive, add its last digit to digit sum and remove that digit using integer division','If digit sum is even, increment count; continue with the next integer','Display count after all integers are processed')
+    if options: rng.shuffle(options)
     return {'id':i,'difficulty':difficulty(i),'title':title,'prompt':prompt,'code':code,'kind':kind,'options':options,'answer':ans,'island':ISLANDS[island(i)]}
 
 def correct(q,answer):
